@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Hohohold My Beer! 🍺</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>☃️ Hohohold My Beer! ❄️</h1>
+            <div class="countdown" id="countdown">
+                <div class="countdown-label">Game Ends In:</div>
+                <div class="countdown-timer" id="countdownTimer">Loading...</div>
+            </div>
+        </div>
+        
+        <div class="stats">
+            <div class="stat-box personal">
+                <div class="stat-value" id="myScore">0</div>
+                <div class="stat-label">Your Score</div>
+                <div class="stat-sublabel" id="myRank">Rank: -</div>
+            </div>
+            <div class="stats-row-2">
+                <div class="stat-box">
+                    <div class="stat-value" id="activePlayers">0</div>
+                    <div class="stat-label">Currently Connected</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-value" id="activeHolders">0</div>
+                    <div class="stat-label">Currently Hohoholding</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="instructions" id="instructions">
+            <p>🎯 Hold the beer to earn points!</p>
+            <p>1 point per second • Compete for #1 spot for a prize!</p>
+        </div>
+
+        <div class="santa-container">
+            <div class="hold-indicator" id="holdIndicator">
+                <div class="hold-progress" id="holdProgress"></div>
+            </div>
+            <button id="santaButton" class="santa-button" aria-label="Hold the Beer">
+                <div class="santa">🍺</div>
+            </button>
+            <div class="hold-effect" id="holdEffect"></div>
+        </div>
+
+        <div class="leaderboard">
+            <h2>🏆 Leaderboard</h2>
+            <div class="leaderboard-list" id="leaderboardList">
+                <div class="loading">Loading leaderboard...</div>
+            </div>
+        </div>
+        
+        <div class="connection-status">
+            <span id="connectionStatus" class="status-dot"></span>
+            <span id="connectionText">Connecting...</span>
+            <button id="changeNameButton" class="change-name-button">Change Name</button>
+        </div>
+    </div>
+
+    <div class="game-over-modal" id="gameOverModal">
+        <div class="modal-content">
+            <button class="modal-close" id="closeGameOverModal" style="position: absolute; top: 15px; right: 15px; background: rgba(255,255,255,0.9); border: 2px solid #333; font-size: 28px; cursor: pointer; color: #333; width: 40px; height: 40px; border-radius: 50%; font-weight: bold; line-height: 1; padding: 0; transition: all 0.2s;" onmouseover="this.style.background='#fff'; this.style.transform='scale(1.1)'" onmouseout="this.style.background='rgba(255,255,255,0.9)'; this.style.transform='scale(1)'">×</button>
+            <h2>🍺 Yay! 🍺</h2>
+            <p class="final-score">Your Final Score: <span id="finalScore">0</span></p>
+            <p class="final-rank">Final Rank: <span id="finalRank">-</span></p>
+            <p class="thank-you">Thanks for playing! 🍻</p>
+        </div>
+    </div>
+
+    <div class="username-modal" id="usernameModal">
+        <div class="modal-content">
+            <h2 id="usernameModalTitle">🍺 Welcome! 🍺</h2>
+            <p id="usernameModalText">Enter your gamer name to start playing:</p>
+            <input type="text" id="usernameInput" class="username-input" placeholder="Your name" maxlength="20" autocomplete="off">
+            <div class="username-error" id="usernameError"></div>
+            <button id="usernameSubmit" class="username-button">Start Playing!</button>
+            <p class="username-hint">2-20 characters • Letters, numbers, _ and - only</p>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

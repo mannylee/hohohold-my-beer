@@ -1,0 +1,19 @@
+# Temporary files
+temp/
+
+# Lambda deployment packages
+*.zip
+
+# macOS
+.DS_Store
+._*
+
+# Editor
+.vscode/
+.idea/
+
+# Logs
+*.log
+
+# Backup files
+*.bak
