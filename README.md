@@ -2,10 +2,7 @@
 
 A competitive web game where players hold a beer to earn points. The player with the most points by December 24, 2025 at 7 PM UTC+8 wins!
 
-## 🎮 Live Game
-**Play Now**: https://hohoho.manny.app
-
-## 🎯 Game Rules
+## � Game Rules
 
 - **Enter Your Name**: Choose a unique gamer name (2-20 characters)
 - **Hold to Score**: Click/tap and hold the beer 🍺
@@ -33,14 +30,14 @@ A competitive web game where players hold a beer to earn points. The player with
 - **S3**: Static asset hosting
 
 ### AWS Resources
-- **Region**: ap-southeast-1 (Singapore)
-- **Stack**: hohohold-my-beer-production
-- **Profile**: mannylee+sandbox-Admin
+- **Region**: Your chosen AWS region
+- **Stack**: `hohohold-my-beer-<environment>`
+- **Profile**: Your AWS CLI profile
 
-### Custom Domains
-- **Frontend**: https://hohoho.manny.app (CloudFront)
-- **HTTP API**: https://api.hohoho.manny.app
-- **WebSocket API**: wss://ws.hohoho.manny.app
+### Custom Domains (Optional)
+- **Frontend**: `https://<your-domain>` (CloudFront)
+- **HTTP API**: `https://api.<your-domain>`
+- **WebSocket API**: `wss://ws.<your-domain>`
 
 ## 🔒 Security Features
 
@@ -113,8 +110,8 @@ bash scripts/tag-all-resources.sh
 # List all resources for this project
 aws resourcegroupstaggingapi get-resources \
   --tag-filters Key=Project,Values=hohohold-my-beer Key=auto-delete,Values=no \
-  --profile mannylee+sandbox-Admin \
-  --region ap-southeast-1 \
+  --profile <your-profile> \
+  --region <your-region> \
   --no-cli-pager
 ```
 
@@ -122,56 +119,30 @@ aws resourcegroupstaggingapi get-resources \
 All resources use these tags:
 - `Project`: hohohold-my-beer
 - `Environment`: production
-- `Owner`: mannylee
-- `CostCenter`: sandbox
+- `Owner`: `<your-alias>`
+- `CostCenter`: `<your-cost-center>`
 - `ManagedBy`: cloudformation
 - `auto-delete`: no
-
-See [TAGGING_STRATEGY.md](TAGGING_STRATEGY.md) for complete documentation.
-
-## 📁 Project Structure
-
-```
-hohohold-santas-belly/
-├── .kiro/
-│   └── steering/          # Kiro AI steering files
-├── frontend/              # Static web assets
-│   ├── index.html        # Main game page
-│   ├── style.css         # Styling
-│   └── app.js            # Game logic
-├── backend/
-│   └── lambda/           # Lambda functions
-│       ├── websocket_handler.py
-│       ├── score_update.py
-│       └── get_leaderboard.py
-├── infrastructure/
-│   └── cloudformation.yaml  # IaC template
-├── deploy.sh             # Deployment script
-├── README.md
-└── DEPLOYMENT.md         # Deployment details
-```
 
 ## 🚀 Deployment
 
 ### Prerequisites
-- AWS CLI configured
-- AWS profile: `mannylee+sandbox-Admin`
-- Authenticated with `mwinit`
-- Region: `ap-southeast-1`
+- AWS CLI configured with a named profile
+- Region of your choice
 
 ### Quick Deploy Frontend
 ```bash
 # Upload frontend files
-aws s3 sync frontend/ s3://hohohold-my-beer-frontend-471112845673-production/ \
-  --profile mannylee+sandbox-Admin \
-  --region ap-southeast-1 \
+aws s3 sync frontend/ s3://<your-s3-bucket>/ \
+  --profile <your-profile> \
+  --region <your-region> \
   --no-cli-pager
 
 # Invalidate CloudFront cache
 aws cloudfront create-invalidation \
-  --distribution-id E3KP3TH8LQMX7V \
+  --distribution-id <your-distribution-id> \
   --paths "/*" \
-  --profile mannylee+sandbox-Admin \
+  --profile <your-profile> \
   --no-cli-pager
 ```
 
@@ -182,8 +153,8 @@ zip -j function_name.zip backend/lambda/function_name.py
 aws lambda update-function-code \
   --function-name hohohold-my-beer-FUNCTION-production \
   --zip-file fileb://function_name.zip \
-  --region ap-southeast-1 \
-  --profile mannylee+sandbox-Admin \
+  --region <your-region> \
+  --profile <your-profile> \
   --no-cli-pager
 ```
 
@@ -193,8 +164,8 @@ aws cloudformation deploy \
   --template-file infrastructure/cloudformation.yaml \
   --stack-name hohohold-my-beer-production \
   --capabilities CAPABILITY_IAM \
-  --region ap-southeast-1 \
-  --profile mannylee+sandbox-Admin \
+  --region <your-region> \
+  --profile <your-profile> \
   --no-cli-pager
 ```
 
@@ -226,8 +197,8 @@ Update in both frontend and backend:
 # View Lambda logs
 aws logs tail /aws/lambda/hohohold-my-beer-score-production \
   --follow \
-  --profile mannylee+sandbox-Admin \
-  --region ap-southeast-1
+  --profile <your-profile> \
+  --region <your-region>
 ```
 
 ### DynamoDB Tables
@@ -235,15 +206,15 @@ aws logs tail /aws/lambda/hohohold-my-beer-score-production \
 # Check scores
 aws dynamodb scan \
   --table-name hohohold-my-beer-scores-production \
-  --profile mannylee+sandbox-Admin \
-  --region ap-southeast-1 \
+  --profile <your-profile> \
+  --region <your-region> \
   --no-cli-pager
 
 # Check connections
 aws dynamodb scan \
   --table-name hohohold-my-beer-connections-production \
-  --profile mannylee+sandbox-Admin \
-  --region ap-southeast-1 \
+  --profile <your-profile> \
+  --region <your-region> \
   --no-cli-pager
 ```
 

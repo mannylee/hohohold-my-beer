@@ -6,11 +6,12 @@ SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 cd "$SCRIPT_DIR"
 
 ENVIRONMENT=${1:-production}
-STACK_NAME="hohohold-my-beer-${ENVIRONMENT}"
+INSTANCE_NAME=${2:-hohohold-my-beer}
+STACK_NAME="${INSTANCE_NAME}-${ENVIRONMENT}"
 REGION=${AWS_REGION:-ap-southeast-1}
-AWS_PROFILE="mannylee+sandbox-Admin"
+AWS_PROFILE=${AWS_PROFILE:-"mannylee+sandbox-Admin"}
 
-echo "Deploying Hohohold My Beer to ${ENVIRONMENT}..."
+echo "Deploying ${INSTANCE_NAME} to ${ENVIRONMENT}..."
 echo "Working directory: $(pwd)"
 echo "AWS Profile: ${AWS_PROFILE}"
 
@@ -34,7 +35,7 @@ echo "Deploying CloudFormation stack..."
 aws cloudformation deploy \
   --template-file infrastructure/cloudformation.yaml \
   --stack-name ${STACK_NAME} \
-  --parameter-overrides Environment=${ENVIRONMENT} \
+  --parameter-overrides Environment=${ENVIRONMENT} InstanceName=${INSTANCE_NAME} \
   --capabilities CAPABILITY_IAM \
   --region ${REGION} \
   --profile ${AWS_PROFILE} \

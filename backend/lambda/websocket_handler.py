@@ -9,7 +9,7 @@ scores_table = dynamodb.Table(os.environ['SCORES_TABLE'])
 config_table = dynamodb.Table(os.environ['CONFIG_TABLE'])
 
 # Default game end time (fallback if DynamoDB read fails)
-DEFAULT_GAME_END_TIME = datetime(2026, 1, 1, 2, 26, 40).timestamp()
+DEFAULT_GAME_END_TIME = datetime(2026, 5, 31, 11, 0, 0).timestamp()
 
 def get_game_end_time():
     """

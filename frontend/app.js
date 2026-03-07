@@ -1,7 +1,12 @@
 // Configuration - Loaded from backend
+// API URLs are derived from the current page domain:
+//   page at example.com -> api.example.com / ws.example.com
+//   page at localhost   -> falls back to raw API Gateway URLs (set below)
+const CURRENT_HOST = window.location.hostname;
+const IS_CUSTOM_DOMAIN = CURRENT_HOST !== 'localhost' && !CURRENT_HOST.endsWith('.cloudfront.net');
 const CONFIG = {
-    HTTP_API: 'https://api.hohoho.aws.manny.app',
-    WS_API: 'wss://ws.hohoho.aws.manny.app',
+    HTTP_API: IS_CUSTOM_DOMAIN ? `https://api.${CURRENT_HOST}` : '',  // Set fallback after deploy
+    WS_API: IS_CUSTOM_DOMAIN ? `wss://ws.${CURRENT_HOST}` : '',      // Set fallback after deploy
     GAME_END_TIME: null,  // Loaded from /config API
     LEADERBOARD_HIDE_TIME: null  // Loaded from /config API
 };

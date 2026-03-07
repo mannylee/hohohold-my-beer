@@ -8,7 +8,7 @@ config_table = dynamodb.Table(os.environ['CONFIG_TABLE'])
 
 # Default configuration values
 DEFAULTS = {
-    'game_end_time': datetime(2025, 12, 24, 11, 0, 0).timestamp(),  # Dec 24, 2025 19:00 UTC+8 (11:00 UTC)
+    'game_end_time': datetime(2026, 5, 31, 11, 0, 0).timestamp(),  # May 31, 2026 19:00 UTC+8 (11:00 UTC)
     'leaderboard_visible': True
 }
 

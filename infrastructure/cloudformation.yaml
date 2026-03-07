@@ -6,6 +6,31 @@ Parameters:
     Type: String
     Default: production
     AllowedValues: [production, staging]
+  InstanceName:
+    Type: String
+    Default: hohohold-my-beer
+    Description: Unique name prefix for all resources. Change this to deploy multiple instances in the same account/region.
+    AllowedPattern: '[a-z0-9-]+'
+    ConstraintDescription: Must contain only lowercase letters, numbers, and hyphens.
+  DomainName:
+    Type: String
+    Default: ''
+    Description: 'Custom domain for the frontend (e.g. hohohold-my-beer.aws.manny.app). Leave empty to skip custom domain setup.'
+  HostedZoneId:
+    Type: String
+    Default: ''
+    Description: 'Route 53 Hosted Zone ID for the domain. Required if DomainName is set.'
+  CertificateArnCloudFront:
+    Type: String
+    Default: ''
+    Description: 'ACM Certificate ARN in us-east-1 for CloudFront. Must cover DomainName. Required if DomainName is set.'
+  CertificateArnRegional:
+    Type: String
+    Default: ''
+    Description: 'ACM Certificate ARN in the stack region for API Gateway custom domains. Must cover api.DomainName and ws.DomainName. Required if DomainName is set.'
+
+Conditions:
+  HasCustomDomain: !Not [!Equals [!Ref DomainName, '']]
 
 Metadata:
   AWS::CloudFormation::Interface:
@@ -14,13 +39,21 @@ Metadata:
           default: Environment Configuration
         Parameters:
           - Environment
+          - InstanceName
+      - Label:
+          default: Custom Domain (Optional)
+        Parameters:
+          - DomainName
+          - HostedZoneId
+          - CertificateArnCloudFront
+          - CertificateArnRegional
 
 Resources:
   # DynamoDB Tables
   ScoresTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: !Sub hohohold-my-beer-scores-${Environment}
+      TableName: !Sub ${InstanceName}-scores-${Environment}
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: playerId
@@ -30,7 +63,7 @@ Resources:
           KeyType: HASH
       Tags:
         - Key: Project
-          Value: hohohold-my-beer
+          Value: !Ref InstanceName
         - Key: Environment
           Value: !Ref Environment
         - Key: ManagedBy
@@ -41,7 +74,7 @@ Resources:
   ConnectionsTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: !Sub hohohold-my-beer-connections-${Environment}
+      TableName: !Sub ${InstanceName}-connections-${Environment}
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: connectionId
@@ -54,7 +87,7 @@ Resources:
         Enabled: true
       Tags:
         - Key: Project
-          Value: hohohold-my-beer
+          Value: !Ref InstanceName
         - Key: Environment
           Value: !Ref Environment
         - Key: ManagedBy
@@ -65,7 +98,7 @@ Resources:
   ConfigurationsTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: !Sub hohohold-my-beer-config-${Environment}
+      TableName: !Sub ${InstanceName}-config-${Environment}
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: configKey
@@ -75,7 +108,7 @@ Resources:
           KeyType: HASH
       Tags:
         - Key: Project
-          Value: hohohold-my-beer
+          Value: !Ref InstanceName
         - Key: Environment
           Value: !Ref Environment
         - Key: ManagedBy
@@ -98,7 +131,7 @@ Resources:
         - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
       Tags:
         - Key: Project
-          Value: hohohold-my-beer
+          Value: !Ref InstanceName
         - Key: Environment
           Value: !Ref Environment
         - Key: ManagedBy
@@ -134,7 +167,7 @@ Resources:
   GetLeaderboardFunction:
     Type: AWS::Lambda::Function
     Properties:
-      FunctionName: !Sub hohohold-my-beer-leaderboard-${Environment}
+      FunctionName: !Sub ${InstanceName}-leaderboard-${Environment}
       Runtime: python3.11
       Handler: get_leaderboard.lambda_handler
       Role: !GetAtt LambdaExecutionRole.Arn
@@ -149,7 +182,7 @@ Resources:
           CONFIG_TABLE: !Ref ConfigurationsTable
       Tags:
         - Key: Project
-          Value: hohohold-my-beer
+          Value: !Ref InstanceName
         - Key: Environment
           Value: !Ref Environment
         - Key: ManagedBy
@@ -160,7 +193,7 @@ Resources:
   GetPlayerScoreFunction:
     Type: AWS::Lambda::Function
     Properties:
-      FunctionName: !Sub hohohold-my-beer-player-score-${Environment}
+      FunctionName: !Sub ${InstanceName}-player-score-${Environment}
       Runtime: python3.11
       Handler: get_player_score.lambda_handler
       Role: !GetAtt LambdaExecutionRole.Arn
@@ -174,7 +207,7 @@ Resources:
           SCORES_TABLE: !Ref ScoresTable
       Tags:
         - Key: Project
-          Value: hohohold-my-beer
+          Value: !Ref InstanceName
         - Key: Environment
           Value: !Ref Environment
         - Key: ManagedBy
@@ -185,7 +218,7 @@ Resources:
   ScoreUpdateFunction:
     Type: AWS::Lambda::Function
     Properties:
-      FunctionName: !Sub hohohold-my-beer-score-${Environment}
+      FunctionName: !Sub ${InstanceName}-score-${Environment}
       Runtime: python3.11
       Handler: score_update.lambda_handler
       Role: !GetAtt LambdaExecutionRole.Arn
@@ -202,7 +235,7 @@ Resources:
           WS_ENDPOINT: !Sub 'https://${WebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}'
       Tags:
         - Key: Project
-          Value: hohohold-my-beer
+          Value: !Ref InstanceName
         - Key: Environment
           Value: !Ref Environment
         - Key: ManagedBy
@@ -213,7 +246,7 @@ Resources:
   WebSocketFunction:
     Type: AWS::Lambda::Function
     Properties:
-      FunctionName: !Sub hohohold-my-beer-websocket-${Environment}
+      FunctionName: !Sub ${InstanceName}-websocket-${Environment}
       Runtime: python3.11
       Handler: websocket_handler.lambda_handler
       Role: !GetAtt LambdaExecutionRole.Arn
@@ -230,7 +263,7 @@ Resources:
           WS_ENDPOINT: !Sub 'https://${WebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}'
       Tags:
         - Key: Project
-          Value: hohohold-my-beer
+          Value: !Ref InstanceName
         - Key: Environment
           Value: !Ref Environment
         - Key: ManagedBy
@@ -241,7 +274,7 @@ Resources:
   CheckNameFunction:
     Type: AWS::Lambda::Function
     Properties:
-      FunctionName: !Sub hohohold-my-beer-check-name-${Environment}
+      FunctionName: !Sub ${InstanceName}-check-name-${Environment}
       Runtime: python3.11
       Handler: check_name.lambda_handler
       Role: !GetAtt LambdaExecutionRole.Arn
@@ -255,7 +288,7 @@ Resources:
           SCORES_TABLE: !Ref ScoresTable
       Tags:
         - Key: Project
-          Value: hohohold-my-beer
+          Value: !Ref InstanceName
         - Key: Environment
           Value: !Ref Environment
         - Key: ManagedBy
@@ -266,7 +299,7 @@ Resources:
   CheckAdminFunction:
     Type: AWS::Lambda::Function
     Properties:
-      FunctionName: !Sub hohohold-my-beer-check-admin-${Environment}
+      FunctionName: !Sub ${InstanceName}-check-admin-${Environment}
       Runtime: python3.11
       Handler: check_admin.lambda_handler
       Role: !GetAtt LambdaExecutionRole.Arn
@@ -280,7 +313,7 @@ Resources:
           SCORES_TABLE: !Ref ScoresTable
       Tags:
         - Key: Project
-          Value: hohohold-my-beer
+          Value: !Ref InstanceName
         - Key: Environment
           Value: !Ref Environment
         - Key: ManagedBy
@@ -291,7 +324,7 @@ Resources:
   GetLeaderboardStateFunction:
     Type: AWS::Lambda::Function
     Properties:
-      FunctionName: !Sub hohohold-my-beer-leaderboard-state-${Environment}
+      FunctionName: !Sub ${InstanceName}-leaderboard-state-${Environment}
       Runtime: python3.11
       Handler: get_leaderboard_state.lambda_handler
       Role: !GetAtt LambdaExecutionRole.Arn
@@ -305,7 +338,7 @@ Resources:
           CONFIG_TABLE: !Ref ConfigurationsTable
       Tags:
         - Key: Project
-          Value: hohohold-my-beer
+          Value: !Ref InstanceName
         - Key: Environment
           Value: !Ref Environment
         - Key: ManagedBy
@@ -316,7 +349,7 @@ Resources:
   GetConfigFunction:
     Type: AWS::Lambda::Function
     Properties:
-      FunctionName: !Sub hohohold-my-beer-config-${Environment}
+      FunctionName: !Sub ${InstanceName}-config-${Environment}
       Runtime: python3.11
       Handler: get_config.lambda_handler
       Role: !GetAtt LambdaExecutionRole.Arn
@@ -330,7 +363,32 @@ Resources:
           CONFIG_TABLE: !Ref ConfigurationsTable
       Tags:
         - Key: Project
-          Value: hohohold-my-beer
+          Value: !Ref InstanceName
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: auto-delete
+          Value: "no"
+
+  ChangeNameFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub ${InstanceName}-change-name-${Environment}
+      Runtime: python3.11
+      Handler: change_name.lambda_handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Code:
+        ZipFile: |
+          # Placeholder - deploy actual code
+          def lambda_handler(event, context):
+              return {'statusCode': 200}
+      Environment:
+        Variables:
+          SCORES_TABLE: !Ref ScoresTable
+      Tags:
+        - Key: Project
+          Value: !Ref InstanceName
         - Key: Environment
           Value: !Ref Environment
         - Key: ManagedBy
@@ -342,7 +400,7 @@ Resources:
   HttpApi:
     Type: AWS::ApiGatewayV2::Api
     Properties:
-      Name: !Sub hohohold-my-beer-http-${Environment}
+      Name: !Sub ${InstanceName}-http-${Environment}
       ProtocolType: HTTP
       CorsConfiguration:
         AllowOrigins:
@@ -354,25 +412,56 @@ Resources:
         AllowHeaders:
           - Content-Type
       Tags:
-        Project: hohohold-my-beer
+        Project: !Ref InstanceName
         Environment: !Ref Environment
         ManagedBy: CloudFormation
         auto-delete: "no"
 
   HttpApiStage:
     Type: AWS::ApiGatewayV2::Stage
+    DependsOn:
+      - ScoreUpdateRoute
     Properties:
       ApiId: !Ref HttpApi
       StageName: !Ref Environment
       AutoDeploy: true
       DefaultRouteSettings:
-        ThrottlingBurstLimit: 100  # Allow burst of 100 requests
-        ThrottlingRateLimit: 50    # 50 requests per second across all routes
+        ThrottlingBurstLimit: 100
+        ThrottlingRateLimit: 50
       RouteSettings:
         'POST /score':
-          ThrottlingBurstLimit: 10   # Allow burst of 10 score updates
-          ThrottlingRateLimit: 5     # 5 score updates per second (API Gateway level)
-                                     # Lambda enforces stricter 1 point per 0.8s per player
+          ThrottlingBurstLimit: 10
+          ThrottlingRateLimit: 5
+
+  # HTTP API Custom Domain
+  HttpApiDomainName:
+    Type: AWS::ApiGatewayV2::DomainName
+    Condition: HasCustomDomain
+    Properties:
+      DomainName: !Sub 'api.${DomainName}'
+      DomainNameConfigurations:
+        - CertificateArn: !Ref CertificateArnRegional
+          EndpointType: REGIONAL
+
+  HttpApiMapping:
+    Type: AWS::ApiGatewayV2::ApiMapping
+    Condition: HasCustomDomain
+    DependsOn: HttpApiStage
+    Properties:
+      ApiId: !Ref HttpApi
+      DomainName: !Ref HttpApiDomainName
+      Stage: !Ref Environment
+
+  HttpApiDnsRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: HasCustomDomain
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Sub 'api.${DomainName}'
+      Type: A
+      AliasTarget:
+        DNSName: !GetAtt HttpApiDomainName.RegionalDomainName
+        HostedZoneId: !GetAtt HttpApiDomainName.RegionalHostedZoneId
 
   # HTTP API Routes
   GetLeaderboardIntegration:
@@ -480,6 +569,21 @@ Resources:
       RouteKey: 'GET /config'
       Target: !Sub 'integrations/${GetConfigIntegration}'
 
+  ChangeNameIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt ChangeNameFunction.Arn
+      PayloadFormatVersion: '2.0'
+
+  ChangeNameRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'POST /change-name'
+      Target: !Sub 'integrations/${ChangeNameIntegration}'
+
   # Lambda Permissions for HTTP API
   GetLeaderboardPermission:
     Type: AWS::Lambda::Permission
@@ -537,15 +641,23 @@ Resources:
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*'
 
+  ChangeNamePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ChangeNameFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*'
+
   # WebSocket API
   WebSocketApi:
     Type: AWS::ApiGatewayV2::Api
     Properties:
-      Name: !Sub hohohold-my-beer-ws-${Environment}
+      Name: !Sub ${InstanceName}-ws-${Environment}
       ProtocolType: WEBSOCKET
       RouteSelectionExpression: '$request.body.action'
       Tags:
-        Project: hohohold-my-beer
+        Project: !Ref InstanceName
         Environment: !Ref Environment
         ManagedBy: CloudFormation
         auto-delete: "no"
@@ -556,6 +668,36 @@ Resources:
       ApiId: !Ref WebSocketApi
       StageName: !Ref Environment
       AutoDeploy: true
+
+  # WebSocket API Custom Domain
+  WebSocketApiDomainName:
+    Type: AWS::ApiGatewayV2::DomainName
+    Condition: HasCustomDomain
+    Properties:
+      DomainName: !Sub 'ws.${DomainName}'
+      DomainNameConfigurations:
+        - CertificateArn: !Ref CertificateArnRegional
+          EndpointType: REGIONAL
+
+  WebSocketApiMapping:
+    Type: AWS::ApiGatewayV2::ApiMapping
+    Condition: HasCustomDomain
+    DependsOn: WebSocketStage
+    Properties:
+      ApiId: !Ref WebSocketApi
+      DomainName: !Ref WebSocketApiDomainName
+      Stage: !Ref Environment
+
+  WebSocketApiDnsRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: HasCustomDomain
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Sub 'ws.${DomainName}'
+      Type: A
+      AliasTarget:
+        DNSName: !GetAtt WebSocketApiDomainName.RegionalDomainName
+        HostedZoneId: !GetAtt WebSocketApiDomainName.RegionalHostedZoneId
 
   # WebSocket Routes
   ConnectIntegration:
@@ -599,10 +741,10 @@ Resources:
   FrontendBucket:
     Type: AWS::S3::Bucket
     Properties:
-      BucketName: !Sub hohohold-my-beer-frontend-${AWS::AccountId}-${Environment}
+      BucketName: !Sub ${InstanceName}-frontend-${AWS::AccountId}-${Environment}
       Tags:
         - Key: Project
-          Value: hohohold-my-beer
+          Value: !Ref InstanceName
         - Key: Environment
           Value: !Ref Environment
         - Key: ManagedBy
@@ -615,7 +757,7 @@ Resources:
     Type: AWS::CloudFront::OriginAccessControl
     Properties:
       OriginAccessControlConfig:
-        Name: !Sub hohohold-my-beer-oac-${Environment}
+        Name: !Sub ${InstanceName}-oac-${Environment}
         OriginAccessControlOriginType: s3
         SigningBehavior: always
         SigningProtocol: sigv4
@@ -627,6 +769,18 @@ Resources:
       DistributionConfig:
         Enabled: true
         DefaultRootObject: index.html
+        Aliases:
+          !If
+            - HasCustomDomain
+            - [!Ref DomainName]
+            - !Ref 'AWS::NoValue'
+        ViewerCertificate:
+          !If
+            - HasCustomDomain
+            - AcmCertificateArn: !Ref CertificateArnCloudFront
+              SslSupportMethod: sni-only
+              MinimumProtocolVersion: TLSv1.2_2021
+            - CloudFrontDefaultCertificate: true
         Origins:
           - Id: S3Origin
             DomainName: !GetAtt FrontendBucket.RegionalDomainName
@@ -648,13 +802,25 @@ Resources:
         PriceClass: PriceClass_100
       Tags:
         - Key: Project
-          Value: hohohold-my-beer
+          Value: !Ref InstanceName
         - Key: Environment
           Value: !Ref Environment
         - Key: ManagedBy
           Value: CloudFormation
         - Key: auto-delete
           Value: "no"
+
+  # Route 53 record for CloudFront
+  CloudFrontDnsRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: HasCustomDomain
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: A
+      AliasTarget:
+        DNSName: !GetAtt CloudFrontDistribution.DomainName
+        HostedZoneId: Z2FDTNDATAQYW2  # CloudFront hosted zone ID (global constant)
 
   FrontendBucketPolicy:
     Type: AWS::S3::BucketPolicy
@@ -674,16 +840,29 @@ Resources:
 Outputs:
   HttpApiUrl:
     Description: HTTP API Gateway URL
-    Value: !Sub 'https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}'
-  
+    Value: !If
+      - HasCustomDomain
+      - !Sub 'https://api.${DomainName}'
+      - !Sub 'https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}'
+
   WebSocketApiUrl:
     Description: WebSocket API Gateway URL
-    Value: !Sub 'wss://${WebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}'
-  
+    Value: !If
+      - HasCustomDomain
+      - !Sub 'wss://ws.${DomainName}'
+      - !Sub 'wss://${WebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}'
+
   CloudFrontUrl:
     Description: CloudFront Distribution URL
-    Value: !GetAtt CloudFrontDistribution.DomainName
-  
+    Value: !If
+      - HasCustomDomain
+      - !Sub 'https://${DomainName}'
+      - !Sub 'https://${CloudFrontDistribution.DomainName}'
+
   FrontendBucket:
     Description: S3 Bucket for Frontend
     Value: !Ref FrontendBucket
+
+  InstanceName:
+    Description: Instance name used for this deployment
+    Value: !Ref InstanceName

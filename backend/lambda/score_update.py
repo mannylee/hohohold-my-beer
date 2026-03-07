@@ -11,10 +11,11 @@ connections_table = dynamodb.Table(os.environ['CONNECTIONS_TABLE'])
 config_table = dynamodb.Table(os.environ['CONFIG_TABLE'])
 
 # Default game end time (fallback if DynamoDB read fails)
-DEFAULT_GAME_END_TIME = datetime(2026, 1, 1, 2, 26, 40).timestamp()
+DEFAULT_GAME_END_TIME = datetime(2026, 5, 31, 11, 0, 0).timestamp()
 
-# Rate limit: 1 point per 0.8 seconds (1.25 points/sec max)
-RATE_LIMIT_SECONDS = 0.8
+# Rate limit: sliding window - max WINDOW_MAX_POINTS points per WINDOW_SECONDS
+WINDOW_SECONDS = 5
+WINDOW_MAX_POINTS = 6  # Allow 6 points per 5 seconds (slightly above 1/sec to absorb timer jitter)
 
 # Connection timeout: 20 minutes (1200 seconds) by default
 # Can be overridden with TEST_CONNECTION_TIMEOUT_SECONDS env var for testing
@@ -189,7 +190,7 @@ def lambda_handler(event, context):
                         'playerName': player_name,
                         'tokenHash': token_hash,
                         'score': 1,  # First point
-                        'lastUpdated': int(current_time)
+                        'lastUpdated': Decimal(str(round(current_time, 3)))
                     },
                     ConditionExpression='attribute_not_exists(playerId)'
                 )
@@ -226,75 +227,73 @@ def lambda_handler(event, context):
             existing_score = int(existing['Item'].get('score', 0))
             last_updated = float(existing['Item'].get('lastUpdated', 0))
             
-            # ATOMIC UPDATE with conditions to prevent race conditions
-            try:
-                response = scores_table.update_item(
-                    Key={'playerId': player_id},
-                    UpdateExpression='SET score = score + :inc, lastUpdated = :time',
-                    ConditionExpression='score = :expected_score AND lastUpdated < :min_time',
-                    ExpressionAttributeValues={
-                        ':inc': 1,
-                        ':time': int(current_time),
-                        ':expected_score': existing_score,
-                        ':min_time': int(current_time - RATE_LIMIT_SECONDS)
-                    },
-                    ReturnValues='ALL_NEW'
-                )
-                final_score = int(response['Attributes']['score'])
-                
-            except dynamodb.meta.client.exceptions.ConditionalCheckFailedException:
-                # Condition failed - either score changed (race condition) or rate limit violated
-                # Re-fetch to determine which
-                current_item = scores_table.get_item(Key={'playerId': player_id})
-                if 'Item' in current_item:
-                    current_score = int(current_item['Item'].get('score', 0))
-                    current_last_updated = float(current_item['Item'].get('lastUpdated', 0))
-                    time_since_update = current_time - current_last_updated
-                    
-                    if time_since_update < RATE_LIMIT_SECONDS:
-                        # Rate limit violation
-                        print(f"⚠️ RATE LIMIT BLOCKED: {player_name} ({player_id})")
-                        return {
-                            'statusCode': 429,
-                            'headers': {
-                                'Content-Type': 'application/json',
-                                'Access-Control-Allow-Origin': '*',
-                                'Retry-After': str(int(RATE_LIMIT_SECONDS))
-                            },
-                            'body': json.dumps({
-                                'success': False,
-                                'error': f'Rate limit exceeded. Maximum 1 point per {RATE_LIMIT_SECONDS} seconds.',
-                                'retryAfter': RATE_LIMIT_SECONDS - time_since_update
-                            })
-                        }
-                    else:
-                        # Race condition detected
-                        print(f"🚨 RACE CONDITION BLOCKED: {player_name} ({player_id})")
-                        print(f"  Expected score: {existing_score}, Current score: {current_score}")
-                        return {
-                            'statusCode': 409,
-                            'headers': {
-                                'Content-Type': 'application/json',
-                                'Access-Control-Allow-Origin': '*'
-                            },
-                            'body': json.dumps({
-                                'success': False,
-                                'error': 'Concurrent update detected. Please try again.',
-                                'currentScore': current_score
-                            })
-                        }
-                else:
+            # SLIDING WINDOW RATE LIMIT + ATOMIC INCREMENT
+            # Check if we need to reset the window or if we're within limits
+            window_start = float(existing['Item'].get('windowStart', 0))
+            window_count = int(existing['Item'].get('windowCount', 0))
+            
+            time_in_window = current_time - window_start
+            
+            if time_in_window >= WINDOW_SECONDS:
+                # Window expired — reset window and allow the point
+                try:
+                    response = scores_table.update_item(
+                        Key={'playerId': player_id},
+                        UpdateExpression='SET score = score + :inc, lastUpdated = :time, windowStart = :ws, windowCount = :wc',
+                        ExpressionAttributeValues={
+                            ':inc': 1,
+                            ':time': Decimal(str(round(current_time, 3))),
+                            ':ws': Decimal(str(round(current_time, 3))),
+                            ':wc': 1
+                        },
+                        ReturnValues='ALL_NEW'
+                    )
+                    final_score = int(response['Attributes']['score'])
+                except Exception as e:
+                    print(f"Error updating score (window reset): {str(e)}")
                     return {
                         'statusCode': 500,
-                        'headers': {
-                            'Content-Type': 'application/json',
-                            'Access-Control-Allow-Origin': '*'
-                        },
-                        'body': json.dumps({
-                            'success': False,
-                            'error': 'Player record not found'
-                        })
+                        'headers': {'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*'},
+                        'body': json.dumps({'success': False, 'error': 'Update failed'})
                     }
+            elif window_count < WINDOW_MAX_POINTS:
+                # Within window and under limit — allow the point
+                try:
+                    response = scores_table.update_item(
+                        Key={'playerId': player_id},
+                        UpdateExpression='SET score = score + :inc, lastUpdated = :time, windowCount = windowCount + :one',
+                        ExpressionAttributeValues={
+                            ':inc': 1,
+                            ':time': Decimal(str(round(current_time, 3))),
+                            ':one': 1
+                        },
+                        ReturnValues='ALL_NEW'
+                    )
+                    final_score = int(response['Attributes']['score'])
+                except Exception as e:
+                    print(f"Error updating score (window increment): {str(e)}")
+                    return {
+                        'statusCode': 500,
+                        'headers': {'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*'},
+                        'body': json.dumps({'success': False, 'error': 'Update failed'})
+                    }
+            else:
+                # Window limit exceeded
+                time_remaining = WINDOW_SECONDS - time_in_window
+                print(f"⚠️ RATE LIMIT BLOCKED: {player_name} ({player_id}), {window_count} points in {time_in_window:.1f}s window")
+                return {
+                    'statusCode': 429,
+                    'headers': {
+                        'Content-Type': 'application/json',
+                        'Access-Control-Allow-Origin': '*',
+                        'Retry-After': str(int(time_remaining) + 1)
+                    },
+                    'body': json.dumps({
+                        'success': False,
+                        'error': f'Rate limit exceeded. Max {WINDOW_MAX_POINTS} points per {WINDOW_SECONDS} seconds.',
+                        'retryAfter': time_remaining
+                    })
+                }
         
         # Broadcast leaderboard update
         broadcast_leaderboard_update()
