@@ -1,6 +1,9 @@
 # Temporary files
 temp/
 
+# Presentation demo materials
+demo/
+
 # Lambda deployment packages
 *.zip
 

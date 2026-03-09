@@ -1,6 +1,6 @@
 # Hohohold My Beer - Competitive Real-time Game
 
-A competitive web game where players hold a beer to earn points. The player with the most points by December 24, 2025 at 7 PM UTC+8 wins!
+A competitive real-time web game where players hold a beer to earn points. Deploy your own instance for your next team event, party, or hackathon. One command, fully serverless on AWS.
 
 ## � Game Rules
 
@@ -10,8 +10,8 @@ A competitive web game where players hold a beer to earn points. The player with
 - **Release to Pause**: Let go to pause scoring (game continues)
 - **Compete**: Climb the real-time leaderboard
 - **Change Name**: Click "Change Name" button to update your display name
-- **Game Ends**: December 24, 2025 at 19:00 UTC+8 (7 PM)
-- **Leaderboard Hides**: 3 hours before game end (16:00 UTC+8)
+- **Game Ends**: 1 week after deployment by default (configurable via DynamoDB)
+- **Leaderboard Hides**: 3 hours before game end
 
 ## 🏗️ Architecture
 
@@ -23,9 +23,9 @@ A competitive web game where players hold a beer to earn points. The player with
 - Falling snow effect with GPU acceleration
 
 ### Backend
-- **API Gateway**: HTTP + WebSocket APIs with custom domains
-- **Lambda**: Python 3.11 functions (5 total)
-- **DynamoDB**: Player scores and connections
+- **API Gateway**: HTTP + WebSocket APIs (with optional custom domains)
+- **Lambda**: Python 3.11 functions (9 total)
+- **DynamoDB**: Player scores, connections, and game config
 - **CloudFront**: Global CDN
 - **S3**: Static asset hosting
 
@@ -70,29 +70,28 @@ A competitive web game where players hold a beer to earn points. The player with
 
 ```
 hohohold-my-beer/
-├── .kiro/
-│   └── steering/          # Kiro AI steering files
 ├── backend/
-│   └── lambda/           # Lambda functions
+│   └── lambda/                # Lambda functions (9 total)
 │       ├── websocket_handler.py
 │       ├── score_update.py
 │       ├── get_leaderboard.py
 │       ├── get_player_score.py
-│       └── change_name.py
-├── frontend/              # Static web assets
-│   ├── index.html        # Main game page
-│   ├── style.css         # Styling
-│   └── app.js            # Game logic
+│       ├── change_name.py
+│       ├── check_name.py
+│       ├── check_admin.py
+│       ├── get_config.py
+│       └── get_leaderboard_state.py
+├── frontend/                  # Static web assets
+│   ├── index.html
+│   ├── style.css
+│   └── app.js
 ├── infrastructure/
-│   └── cloudformation.yaml  # IaC template
+│   └── cloudformation.yaml    # IaC template (entire stack)
 ├── scripts/
-│   └── tag-all-resources.sh  # Resource tagging
-├── temp/                 # Temporary files
-├── deploy.sh             # Deployment script
-├── README.md
-├── DEPLOYMENT.md         # Deployment details
-├── TAGGING_STRATEGY.md   # Tagging documentation
-└── CUSTOM_DOMAIN_SETUP.md  # Domain setup guide
+│   └── tag-all-resources.sh   # Resource tagging
+├── temp/                      # Temporary build artifacts (gitignored)
+├── deploy.sh                  # One-command deployment script
+└── README.md
 ```
 
 ## 🏷️ Resource Tagging
@@ -109,7 +108,7 @@ bash scripts/tag-all-resources.sh
 ```bash
 # List all resources for this project
 aws resourcegroupstaggingapi get-resources \
-  --tag-filters Key=Project,Values=hohohold-my-beer Key=auto-delete,Values=no \
+  --tag-filters Key=Project,Values=<instance-name> Key=auto-delete,Values=no \
   --profile <your-profile> \
   --region <your-region> \
   --no-cli-pager
@@ -117,7 +116,7 @@ aws resourcegroupstaggingapi get-resources \
 
 ### Core Tags
 All resources use these tags:
-- `Project`: hohohold-my-beer
+- `Project`: `<instance-name>`
 - `Environment`: production
 - `Owner`: `<your-alias>`
 - `CostCenter`: `<your-cost-center>`
@@ -128,46 +127,67 @@ All resources use these tags:
 
 ### Prerequisites
 - AWS CLI configured with a named profile
-- Region of your choice
+- That's it. No Docker, no Terraform, no npm install.
 
-### Quick Deploy Frontend
+### One-Command Deploy
+
 ```bash
-# Upload frontend files
-aws s3 sync frontend/ s3://<your-s3-bucket>/ \
-  --profile <your-profile> \
-  --region <your-region> \
-  --no-cli-pager
+# Without custom domain — uses CloudFront URL
+AWS_REGION=us-east-1 AWS_PROFILE=my-profile bash deploy.sh production my-game
 
-# Invalidate CloudFront cache
-aws cloudfront create-invalidation \
-  --distribution-id <your-distribution-id> \
-  --paths "/*" \
-  --profile <your-profile> \
-  --no-cli-pager
+# With custom domain — script handles certs, DNS, everything
+AWS_REGION=us-east-1 AWS_PROFILE=my-profile bash deploy.sh production my-game game.example.com
 ```
 
-### Update Lambda Functions
+The deploy script:
+1. (If custom domain) Finds your Route 53 hosted zone, requests ACM certificates, creates DNS validation records, waits for issuance
+2. Packages all 9 Lambda functions
+3. Deploys the CloudFormation stack
+4. Uploads Lambda code to each function
+5. Seeds game config in DynamoDB (game end time = deploy time + 1 week at 7 PM)
+6. (If no custom domain) Patches `app.js` with the API Gateway URLs
+7. Syncs the frontend to S3
+8. Invalidates the CloudFront cache
+
+### Multiple Instances
+
+Deploy as many independent instances as you want in the same AWS account — just change the instance name:
+
 ```bash
-# Package and update a function
-zip -j function_name.zip backend/lambda/function_name.py
-aws lambda update-function-code \
-  --function-name hohohold-my-beer-FUNCTION-production \
-  --zip-file fileb://function_name.zip \
-  --region <your-region> \
-  --profile <your-profile> \
-  --no-cli-pager
+bash deploy.sh production game-one
+bash deploy.sh production game-two game-two.example.com
 ```
 
-### Update CloudFormation Stack
+Each instance gets its own DynamoDB tables, Lambda functions, API Gateways, S3 bucket, and CloudFront distribution.
+
+### Custom Domain Details
+
+When you pass a domain name (3rd argument), the script automatically:
+- Walks up the domain hierarchy to find your existing public hosted zone
+- Requests ACM certificates in `us-east-1` (CloudFront) and your stack region (API Gateway)
+- Creates DNS validation records and waits for certificate issuance
+- Passes all domain parameters to CloudFormation
+
+You need a public hosted zone in Route 53 for the parent domain. The script handles everything else.
+
+Your endpoints will be:
+- Frontend: `https://<your-domain>`
+- HTTP API: `https://api.<your-domain>`
+- WebSocket: `wss://ws.<your-domain>`
+
+### Tear Down
+
 ```bash
-aws cloudformation deploy \
-  --template-file infrastructure/cloudformation.yaml \
-  --stack-name hohohold-my-beer-production \
-  --capabilities CAPABILITY_IAM \
-  --region <your-region> \
-  --profile <your-profile> \
-  --no-cli-pager
+# 1. Empty the S3 bucket (CloudFormation can't delete non-empty buckets)
+aws s3 rm s3://<instance-name>-frontend-<account-id>-production --recursive \
+  --profile <your-profile> --region <your-region> --no-cli-pager
+
+# 2. Delete the stack
+aws cloudformation delete-stack --stack-name <instance-name>-production \
+  --profile <your-profile> --region <your-region> --no-cli-pager
 ```
+
+CloudFormation cleans up everything — DynamoDB, Lambda, API Gateway, CloudFront, IAM roles. ACM certificates (if custom domain was used) are not part of the stack and can be deleted manually from the ACM console if desired (they're free).
 
 ## 🛠️ Development
 
@@ -178,17 +198,27 @@ aws cloudformation deploy \
 4. Verify localStorage persistence
 
 ### Update Game End Time
-Update in both frontend and backend:
-- `frontend/app.js`: `CONFIG.GAME_END_TIME` and `CONFIG.LEADERBOARD_HIDE_TIME`
-- `backend/lambda/score_update.py`: `GAME_END_TIME`
-- `backend/lambda/websocket_handler.py`: `GAME_END_TIME`
+The deploy script automatically sets the game end time to 1 week from deployment at 7 PM local time. On redeploys, it preserves the existing value.
+
+To change it manually, update the DynamoDB config table — no redeploy needed:
+```bash
+# Set a custom end time (Unix epoch in seconds)
+aws dynamodb put-item \
+  --table-name <instance-name>-config-production \
+  --item '{"configKey": {"S": "game_end_time"}, "value": {"N": "1735063200"}}' \
+  --profile <your-profile> --region <your-region> --no-cli-pager
+```
 
 ### Lambda Functions
-- `websocket_handler.py` - WebSocket connection management
-- `score_update.py` - Score updates with anti-cheat
+- `websocket_handler.py` - WebSocket connection management and real-time broadcasts
+- `score_update.py` - Score updates with anti-cheat validation
 - `get_leaderboard.py` - Leaderboard retrieval
-- `get_player_score.py` - Individual score sync
+- `get_player_score.py` - Individual score sync from DynamoDB
 - `change_name.py` - Player name changes
+- `check_name.py` - Name uniqueness validation
+- `check_admin.py` - Admin status verification
+- `get_config.py` - Game configuration (end time, settings)
+- `get_leaderboard_state.py` - Leaderboard visibility state
 
 ## 📊 Monitoring
 
